@@ -1,118 +1,151 @@
-let capture;
+// Hand Pose Detection with ml5.js
+// https://thecodingtrain.com/tracks/ml5js-beginners-guide/ml5/hand-pose
+
+let video;
 let handPose;
 let hands = [];
-let bubbles = []; // 儲存所有水泡的陣列
+let bubbles = []; // 儲存水泡的陣列
+
+function preload() {
+  // Initialize HandPose model with flipped video input
+  handPose = ml5.handPose({ flipped: true });
+}
+
+function mousePressed() {
+  console.log(hands);
+}
+
+function gotHands(results) {
+  hands = results;
+}
 
 function setup() {
   createCanvas(windowWidth, windowHeight);
-  capture = createCapture(VIDEO);
-  capture.hide(); // 隱藏預設的影片元件，我們要在畫布上畫出它
-  handPose = ml5.handPose(capture); // 初始化 handPose 模型
-  handPose.detectStart(capture, results => { hands = results; }); // 開始偵測並更新結果
+  video = createCapture(VIDEO, { flipped: true });
+  video.hide();
+
+  // Start detecting hands
+  handPose.detectStart(video, gotHands);
+}
+
+function windowResized() {
+  resizeCanvas(windowWidth, windowHeight);
 }
 
 function draw() {
   background('#e7c6ff');
 
-  let w = windowWidth * 0.5;
-  let h = windowHeight * 0.5;
-  let x = (windowWidth - w) / 2;
-  let y = (windowHeight - h) / 2;
+  // 計算影像顯示的寬高（全螢幕的 50%）及位置
+  let vW = width * 0.5;
+  let vH = height * 0.5;
+  let vX = (width - vW) / 2;
+  let vY = (height - vH) / 2;
 
-  image(capture, x, y, w, h);
-
-  // 在畫面中間顯示文字
-  fill(0); // 文字顏色設為黑色
+  // 1. 繪製置中文字 (放在影像下方或上方視需求，這裡先畫文字，稍後若要顯眼可移至最後)
+  push();
+  fill(0);
   noStroke();
-  textSize(32);
+  textSize(40);
   textAlign(CENTER, CENTER);
-  text("414OOO183王O崴", windowWidth / 2, windowHeight / 2);
+  // 顯示文字
+  text('414OOO183王O崴', width / 2, height / 2);
+  pop();
 
-  // 繪製手指連線
-  if (hands.length > 0 && capture.width > 0) {
-    // 指尖編號列表，用來產生水泡
-    let tipIndices = [4, 8, 12, 16, 20];
+  // 2. 繪製擷取的影像
+  image(video, vX, vY, vW, vH);
 
-    // 定義每一根手指的編號群組
-    let fingerGroups = [
-      [0, 1, 2, 3, 4],    // 拇指與手腕
-      [5, 6, 7, 8],       // 食指
-      [9, 10, 11, 12],    // 中指
-      [13, 14, 15, 16],   // 無名指
-      [17, 18, 19, 20]    // 小指
-    ];
-
-    stroke(0, 255, 0); // 設定線條顏色（綠色）
-    strokeWeight(3);   // 設定線條粗細
-
+  // Ensure at least one hand is detected
+  if (hands.length > 0) {
     for (let hand of hands) {
-      for (let group of fingerGroups) {
-        for (let i = 0; i < group.length - 1; i++) {
-          let p1 = hand.keypoints[group[i]];
-          let p2 = hand.keypoints[group[i + 1]];
+      if (hand.confidence > 0.1) {
+        // 定義要連線的關鍵點群組
+        let fingerParts = [
+          [0, 1, 2, 3, 4],     // 大拇指
+          [5, 6, 7, 8],        // 食指
+          [9, 10, 11, 12],     // 中指
+          [13, 14, 15, 16],    // 無名指
+          [17, 18, 19, 20]     // 小指
+        ];
 
-          // 將原始影像座標對應到畫布上的縮放座標
-          let x1 = map(p1.x, 0, capture.width, x, x + w);
-          let y1 = map(p1.y, 0, capture.height, y, y + h);
-          let x2 = map(p2.x, 0, capture.width, x, x + w);
-          let y2 = map(p2.y, 0, capture.height, y, y + h);
+        // 繪製連線
+        for (let part of fingerParts) {
+          for (let i = 0; i < part.length - 1; i++) {
+            let p1 = hand.keypoints[part[i]];
+            let p2 = hand.keypoints[part[i + 1]];
 
-          line(x1, y1, x2, y2);
+            let x1 = map(p1.x, 0, video.width, vX, vX + vW);
+            let y1 = map(p1.y, 0, video.height, vY, vY + vH);
+            let x2 = map(p2.x, 0, video.width, vX, vX + vW);
+            let y2 = map(p2.y, 0, video.height, vY, vY + vH);
+
+            stroke(hand.handedness == "Left" ? color(255, 0, 255) : color(255, 255, 0));
+            strokeWeight(3);
+            line(x1, y1, x2, y2);
+          }
         }
-      }
 
-      // 繪製小圓圈並在指尖產生水泡
-      for (let i = 0; i < hand.keypoints.length; i++) {
-        let kp = hand.keypoints[i];
-        let kpx = map(kp.x, 0, capture.width, x, x + w);
-        let kpy = map(kp.y, 0, capture.height, y, y + h);
+        // Loop through keypoints and draw circles
+        for (let i = 0; i < hand.keypoints.length; i++) {
+          let keypoint = hand.keypoints[i];
 
-        fill(255, 255, 0); // 關鍵點圓圈顏色（黃色）
-        noStroke();
-        circle(kpx, kpy, 8);
+          // 將關鍵點座標映射到縮放並移動後的影像位置
+          let x = map(keypoint.x, 0, video.width, vX, vX + vW);
+          let y = map(keypoint.y, 0, video.height, vY, vY + vH);
 
-        // 如果是指定的指尖編號，則產生水泡
-        if (tipIndices.includes(i)) {
-          bubbles.push(new Bubble(kpx, kpy));
+          // Color-code based on left or right hand
+          if (hand.handedness == "Left") {
+            fill(255, 0, 255);
+          } else {
+            fill(255, 255, 0);
+          }
+
+          noStroke();
+          circle(x, y, 12);
+
+          // 3. 在指尖 (4, 8, 12, 16, 20) 產生水泡
+          let tips = [4, 8, 12, 16, 20];
+          if (tips.includes(i)) {
+            // 限制產生頻率，避免水泡過多
+            if (random(1) < 0.2) {
+              bubbles.push(new Bubble(x, y));
+            }
+          }
         }
       }
     }
   }
 
-  // 更新與繪製水泡
+  // 4. 更新並顯示所有水泡
   for (let i = bubbles.length - 1; i >= 0; i--) {
     bubbles[i].update();
     bubbles[i].display();
+    // 如果水泡透明度歸零或超出螢幕則移除 (自動破掉)
     if (bubbles[i].isFinished()) {
-      bubbles.splice(i, 1); // 移除已經破掉（消失）的水泡
+      bubbles.splice(i, 1);
     }
   }
 }
 
-// 水泡類別
+// 水泡類別定義
 class Bubble {
   constructor(x, y) {
-    this.x = x + random(-5, 5); // 增加一點隨機位移
+    this.x = x;
     this.y = y;
-    this.r = random(5, 15);     // 水泡大小
-    this.speed = random(1, 4);  // 上升速度
-    this.alpha = 255;           // 透明度
+    this.r = random(10, 25);
+    this.speed = random(1, 4);
+    this.alpha = 200;
   }
   update() {
-    this.y -= this.speed;
-    this.alpha -= 5; // 逐漸消失，模擬破掉
+    this.y -= this.speed; // 往上移動
+    this.alpha -= 2;      // 逐漸消失 (破掉的過程)
   }
   display() {
     stroke(255, this.alpha);
-    strokeWeight(1);
+    strokeWeight(1.5);
     noFill();
-    circle(this.x, this.y, this.r * 2);
+    circle(this.x, this.y, this.r);
   }
   isFinished() {
     return this.alpha <= 0 || this.y < 0;
   }
-}
-
-function windowResized() {
-  resizeCanvas(windowWidth, windowHeight);
 }
